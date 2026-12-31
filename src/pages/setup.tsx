@@ -37,6 +37,7 @@ type Health = z.infer<typeof healthSchema>
 export function SetupPage() {
   const { query } = useCustom<Health>({
     url: `${API_URL}/health`,
+    dataProviderName: "live",
     method: "get",
     queryOptions: {
       retry: false,

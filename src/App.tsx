@@ -1,3 +1,12 @@
+import { Refine } from "@refinedev/core"
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom"
+import { AppShell } from "@/components/app-shell"
+import { DashboardPage } from "@/pages/dashboard"
+import { ResourcePage } from "@/pages/resources"
+import { OrderDetailPage } from "@/pages/order-detail"
+import { SetupPage } from "@/pages/setup"
+import { dataProvider } from "@/providers/data-provider"
+import { previewDataProvider } from "@/preview/store"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -6,19 +15,32 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty"
-import { Refine } from "@refinedev/core"
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom"
-import { AppShell } from "@/components/app-shell"
-import { SetupPage } from "@/pages/setup"
-import { dataProvider } from "@/providers/data-provider"
-
+const providers = { default: previewDataProvider, live: dataProvider }
 export default function App() {
   return (
     <BrowserRouter>
-      <Refine dataProvider={dataProvider} options={{ disableTelemetry: true }}>
+      <Refine dataProvider={providers} options={{ disableTelemetry: true }}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<SetupPage />} />
+            <Route index element={<DashboardPage />} />
+            {(
+              [
+                "categories",
+                "products",
+                "stock",
+                "orders",
+                "payments",
+                "shipments",
+              ] as const
+            ).map((resource) => (
+              <Route
+                key={resource}
+                path={resource}
+                element={<ResourcePage key={resource} resource={resource} />}
+              />
+            ))}
+            <Route path="orders/:id" element={<OrderDetailPage />} />
+            <Route path="connection" element={<SetupPage />} />
           </Route>
           <Route
             path="*"
@@ -31,7 +53,7 @@ export default function App() {
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
-                  <Button render={<Link to="/" />}>Back to setup</Button>
+                  <Button render={<Link to="/" />}>Back to dashboard</Button>
                 </EmptyContent>
               </Empty>
             }

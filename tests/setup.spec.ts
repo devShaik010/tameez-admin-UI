@@ -8,7 +8,7 @@ test("setup shell connects, collapses and switches themes", async ({
   )
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.goto("/")
+  await page.goto("/connection")
   await expect(page.getByRole("status")).toHaveText("Connected")
   await expect(page.getByRole("cell", { name: "0.1.0" })).toBeVisible()
   await page.getByRole("button", { name: "Toggle Sidebar" }).click()
@@ -30,7 +30,7 @@ test("backend errors can be retried", async ({ page }) => {
       ? route.fulfill({ json: { status: "ok", version: "0.1.0" } })
       : route.fulfill({ status: 503, json: { detail: "Unavailable" } })
   )
-  await page.goto("/")
+  await page.goto("/connection")
   await expect(page.getByRole("alert")).toContainText("Cannot connect")
   healthy = true
   await page.getByRole("button", { name: "Check connection" }).click()
@@ -43,7 +43,7 @@ test("loading and mobile layout", async ({ page }) => {
     await route.fulfill({ json: { status: "ok", version: "0.1.0" } })
   })
   await page.setViewportSize({ width: 320, height: 844 })
-  await page.goto("/")
+  await page.goto("/connection")
   await expect(page.getByText("Checking the API…")).toBeVisible()
   await expect(page.getByRole("status")).toHaveText("Connected")
   expect(
