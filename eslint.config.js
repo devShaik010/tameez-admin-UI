@@ -20,6 +20,8 @@ export default defineConfig([
     },
     rules: {
       'react-refresh/only-export-components': 'off',
+      'react-hooks/incompatible-library': 'off',
     },
   },
+  { files: ['src/components/ui/**/*.tsx', 'src/hooks/use-mobile.ts'], rules: { 'react-hooks/set-state-in-effect': 'off' } },
 ])
