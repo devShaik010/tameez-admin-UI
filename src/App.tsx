@@ -1,12 +1,14 @@
 import { Refine } from "@refinedev/core"
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from "react-router-dom"
 import { AppShell } from "@/components/app-shell"
 import { DashboardPage } from "@/pages/dashboard"
 import { ResourcePage } from "@/pages/resources"
 import { OrderDetailPage } from "@/pages/order-detail"
 import { SetupPage } from "@/pages/setup"
+import { LoginPage } from "@/pages/login"
 import { dataProvider } from "@/providers/data-provider"
-import { previewDataProvider } from "@/preview/store"
+import { hasSession } from "@/providers/auth-provider"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -15,13 +17,22 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty"
-const providers = { default: previewDataProvider, live: dataProvider }
+function Protected() {
+  const [token, setCurrent] = useState(hasSession)
+  useEffect(() => {
+    const expired = () => setCurrent(hasSession())
+    window.addEventListener("tameez-auth-expired", expired)
+    return () => window.removeEventListener("tameez-auth-expired", expired)
+  }, [])
+  return token ? <Outlet /> : <Navigate to="/login" replace />
+}
 export default function App() {
   return (
     <BrowserRouter>
-      <Refine dataProvider={providers} options={{ disableTelemetry: true }}>
+      <Refine dataProvider={dataProvider} options={{ disableTelemetry: true }}>
         <Routes>
-          <Route element={<AppShell />}>
+          <Route path="login" element={<LoginPage />} />
+          <Route element={<Protected />}><Route element={<AppShell />}>
             <Route index element={<DashboardPage />} />
             {(
               [
@@ -41,7 +52,7 @@ export default function App() {
             ))}
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="connection" element={<SetupPage />} />
-          </Route>
+          </Route></Route>
           <Route
             path="*"
             element={

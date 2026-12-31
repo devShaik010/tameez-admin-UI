@@ -30,7 +30,7 @@ export const dataProvider: DataProvider = {
       ) {
         query.set(
           filter.operator === "contains" ? "search" : filter.field,
-          String(filter.value)
+          filter.field === "low" ? "true" : String(filter.value)
         )
       }
     }

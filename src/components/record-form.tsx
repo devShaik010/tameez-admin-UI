@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Controller, useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -22,13 +23,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { savePreview, snapshot, type Resource, type Row } from "@/preview/store"
+import type { Resource, Row } from "@/preview/store"
+import { API_URL, getToken, request } from "@/lib/api"
 
 export type FormField = {
   name: string
   label: string
   type?: "number" | "money" | "checkbox" | "textarea" | "select" | "optional"
   options?: string[]
+  choices?: { value: string; label: string }[]
 }
 export function RecordForm({
   resource,
@@ -44,6 +47,9 @@ export function RecordForm({
   onClose: () => void
 }) {
   const invalidate = useInvalidate()
+  const [savedId, setSavedId] = useState(record?.id)
+  const [upload, setUpload] = useState<File | null>(null)
+  const [submitError, setSubmitError] = useState("")
   const shape: Record<string, z.ZodType> = {}
   const defaults: Record<string, unknown> = {}
   for (const field of fields) {
@@ -79,7 +85,7 @@ export function RecordForm({
         : field.type === "money"
           ? (Number(record?.[field.name] || 0) / 100).toFixed(2)
           : (record?.[field.name] ??
-            field.options?.[0] ??
+            field.choices?.[0]?.value ?? field.options?.[0] ??
             (field.type === "number" ? 0 : ""))
   }
   const form = useForm<Record<string, unknown>>({
@@ -87,26 +93,25 @@ export function RecordForm({
     resolver: zodResolver(z.object(shape)) as Resolver<Record<string, unknown>>,
   })
   async function submit(values: Record<string, unknown>) {
-    for (const unique of ["sku", "slug"]) {
-      if (
-        values[unique] &&
-        snapshot()[resource].some(
-          (row) => row.id !== record?.id && row[unique] === values[unique]
-        )
-      ) {
-        form.setError(unique, {
-          message: `This ${unique.toUpperCase()} is already used`,
+    setSubmitError("")
+    try {
+      const saved = await request<Row>(`${API_URL}/${resource}${savedId ? `/${savedId}` : ""}`, {
+        method: savedId ? "PATCH" : "POST", body: JSON.stringify(values),
+      })
+      setSavedId(saved.id)
+      if (upload && resource === "products") {
+        const body = new FormData()
+        body.append("file", upload)
+        const response = await fetch(`${API_URL}/products/${saved.id}/image`, {
+          method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body,
         })
-        return
+        if (!response.ok) throw new Error(`Details saved. ${(await response.json()).detail || "Image upload failed"}`)
       }
+      await invalidate({ resource, invalidates: ["all"] })
+      onClose()
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Unable to save")
     }
-    savePreview(resource, {
-      ...record,
-      ...values,
-      id: record?.id || crypto.randomUUID(),
-    })
-    await invalidate({ resource, invalidates: ["all"] })
-    onClose()
   }
   return (
     <Dialog
@@ -119,7 +124,7 @@ export function RecordForm({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            UI preview only. Changes stay in this browser.
+            {resource === "products" ? "Set catalog details, price and visibility." : resource === "shipments" ? "Enter courier details and update delivery progress." : "Organize the catalog."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -168,9 +173,9 @@ export function RecordForm({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {field.options?.map((value) => (
+                              {(field.choices || field.options?.map((value) => ({ value, label: value })) || []).map(({ value, label }) => (
                                 <SelectItem key={value} value={value}>
-                                  {value.replaceAll("_", " ")}
+                                  {label.replaceAll("_", " ")}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -205,12 +210,14 @@ export function RecordForm({
               </Field>
             ))}
           </div>
+          {resource === "products" && <Field><FieldLabel htmlFor="product-image">Product image</FieldLabel><Input id="product-image" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setUpload(event.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">Requires configured Cloudinary. Up to 5 MB.</p></Field>}
+          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
           <DialogFooter>
             <Button variant="outline" type="button" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              Save preview
+              Save
             </Button>
           </DialogFooter>
         </form>

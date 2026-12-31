@@ -9,14 +9,11 @@ import {
   CreditCard,
   Truck,
   Plug,
-  RotateCcw,
+  LogOut,
 } from "lucide-react"
-import { Link, Outlet, useLocation } from "react-router-dom"
-import { useInvalidate } from "@refinedev/core"
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { useTheme } from "@/components/theme-provider"
-import { resetPreview } from "@/preview/store"
-import { Badge } from "@/components/ui/badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { signOut } from "@/providers/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -45,7 +42,7 @@ const nav = [
 export function AppShell() {
   const { theme, setTheme } = useTheme()
   const { pathname } = useLocation()
-  const invalidate = useInvalidate()
+  const navigate = useNavigate()
   const current = nav.find((item) =>
     item.path === "/" ? pathname === "/" : pathname.startsWith(item.path)
   )
@@ -100,14 +97,11 @@ export function AppShell() {
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
-                tooltip="Reset demo data"
-                onClick={async () => {
-                  resetPreview()
-                  await invalidate({ invalidates: ["all"] })
-                }}
+                tooltip="Sign out"
+                onClick={() => { signOut(); navigate("/login", { replace: true }) }}
               >
-                <RotateCcw />
-                <span>Reset demo data</span>
+                <LogOut />
+                <span>Sign out</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -120,7 +114,6 @@ export function AppShell() {
           <span className="flex-1 text-sm">
             {current?.label || "Backend connection"}
           </span>
-          <Badge variant="outline">UI preview</Badge>
           <Button
             variant="ghost"
             size="icon"
@@ -133,13 +126,6 @@ export function AppShell() {
           </Button>
         </header>
         <main className="w-full min-w-0 space-y-6 p-4 md:p-6">
-          <Alert role="note">
-            <AlertTitle>Demo preview</AlertTitle>
-            <AlertDescription>
-              Sample data only. Changes stay in this browser; no backend
-              updates, payments or shipment bookings.
-            </AlertDescription>
-          </Alert>
           <Outlet />
         </main>
       </SidebarInset>

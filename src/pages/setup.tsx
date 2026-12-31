@@ -37,7 +37,6 @@ type Health = z.infer<typeof healthSchema>
 export function SetupPage() {
   const { query } = useCustom<Health>({
     url: `${API_URL}/health`,
-    dataProviderName: "live",
     method: "get",
     queryOptions: {
       retry: false,
@@ -49,10 +48,9 @@ export function SetupPage() {
   return (
     <>
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold">Project setup</h1>
+        <h1 className="text-2xl font-semibold">Backend connection</h1>
         <p className="text-sm text-muted-foreground">
-          Admin foundation. Login and business screens will follow in the
-          approved build order.
+          Check the FastAPI service used by this admin application.
         </p>
       </div>
       <Card>

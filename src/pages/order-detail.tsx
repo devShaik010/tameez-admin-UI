@@ -1,267 +1,56 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useInvalidate } from "@refinedev/core"
 import { ArrowLeft } from "lucide-react"
-import {
-  usePreview,
-  savePreview,
-  money,
-  dateLabel,
-  type Row,
-} from "@/preview/store"
+import { API_URL, request } from "@/lib/api"
+import { money, dateLabel, type Row } from "@/preview/store"
 import { StatusBadge } from "@/components/preview-badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-} from "@/components/ui/empty"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
-const next: Record<string, string[]> = {
-  pending: ["confirmed", "cancelled"],
-  confirmed: ["packed", "cancelled"],
-  packed: ["shipped", "cancelled"],
-  shipped: ["delivered"],
-  delivered: [],
-  cancelled: [],
-}
+const steps = ["pending", "confirmed", "packed", "shipped", "delivered"]
+const next: Record<string, string[]> = { pending: ["confirmed", "cancelled"], confirmed: ["packed", "cancelled"], packed: ["shipped", "cancelled"], shipped: ["delivered"] }
 export function OrderDetailPage() {
-  const { id } = useParams()
-  const data = usePreview()
+  const { id = "" } = useParams()
+  const [order, setOrder] = useState<Row | null>(null)
+  const [loadError, setLoadError] = useState("")
+  async function reload() { try { setOrder(await request<Row>(`${API_URL}/orders/${id}`)); setLoadError("") } catch (cause) { setLoadError(cause instanceof Error ? cause.message : "Unable to load order") } }
+  useEffect(() => { let active = true; request<Row>(`${API_URL}/orders/${id}`).then((value) => { if (active) setOrder(value) }).catch((cause) => { if (active) setLoadError(cause instanceof Error ? cause.message : "Unable to load order") }); return () => { active = false } }, [id])
   const invalidate = useInvalidate()
-  const order = data.orders.find((row) => row.id === id)
   const [target, setTarget] = useState("")
-  const [saved, setSaved] = useState(false)
-  if (!order)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Order not found</EmptyTitle>
-          <EmptyDescription>
-            Select a demo order from the orders screen.
-          </EmptyDescription>
-        </EmptyHeader>
-        <Button nativeButton={false} role="link" render={<Link to="/orders" />}>
-          View orders
-        </Button>
-      </Empty>
-    )
-  const payment = data.payments.find((row) => row.order_id === order.id)
-  const shipment = data.shipments.find((row) => row.order_id === order.id)
-  const items = order.items as Row[]
-  return (
-    <>
-      <Button
-        nativeButton={false}
-        role="link"
-        variant="ghost"
-        render={<Link to="/orders" />}
-      >
-        <ArrowLeft />
-        Back to orders
-      </Button>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">{String(order.number)}</h1>
-          <p className="text-sm text-muted-foreground">
-            Placed {dateLabel(order.created_at)} · {String(order.customer)}
-          </p>
-        </div>
-        <StatusBadge value={order.status} />
-      </div>
-      {saved && (
-        <Alert>
-          <AlertTitle>Preview status updated</AlertTitle>
-          <AlertDescription>
-            This changed the browser preview only. No stock, payments or
-            shipments were processed.
-          </AlertDescription>
-        </Alert>
-      )}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Order items</CardTitle>
-              <CardDescription>Product and price snapshots</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Qty</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead>Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>
-                        <p className="font-medium">{String(item.name)}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {String(item.sku)}
-                        </p>
-                      </TableCell>
-                      <TableCell>{String(item.quantity)}</TableCell>
-                      <TableCell>{money(item.price_paise)}</TableCell>
-                      <TableCell>
-                        {money(
-                          Number(item.price_paise) * Number(item.quantity)
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <div className="mt-4 flex justify-between border-t pt-4 text-sm font-medium">
-                <span>Total</span>
-                <span>{money(order.total_paise)}</span>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Fulfillment</CardTitle>
-              <CardDescription>
-                Preview the next order status. Inventory operations will be
-                connected later.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {["pending", "confirmed", "packed", "shipped", "delivered"].map(
-                  (status) => (
-                    <StatusBadge
-                      key={status}
-                      value={
-                        status === order.status ? `${status} · current` : status
-                      }
-                    />
-                  )
-                )}
-              </div>
-            </CardContent>
-            {next[String(order.status)]?.length > 0 && (
-              <CardFooter>
-                <div className="flex flex-wrap gap-2">
-                  <Select
-                    value={target}
-                    onValueChange={(value) => setTarget(value ?? "")}
-                  >
-                    <SelectTrigger aria-label="Next order status">
-                      <SelectValue placeholder="Choose next status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {next[String(order.status)].map((status) => (
-                        <SelectItem value={status} key={status}>
-                          {status}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    disabled={
-                      !target || !next[String(order.status)].includes(target)
-                    }
-                    onClick={async () => {
-                      savePreview("orders", { ...order, status: target })
-                      setTarget("")
-                      setSaved(true)
-                      await invalidate({
-                        resource: "orders",
-                        invalidates: ["all"],
-                      })
-                    }}
-                  >
-                    Apply preview status
-                  </Button>
-                </div>
-              </CardFooter>
-            )}
-          </Card>
-        </div>
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Customer</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <p className="font-medium">{String(order.customer)}</p>
-              <p className="break-all text-muted-foreground">
-                {String(order.email)}
-              </p>
-              <p>{String(order.address)}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Payment</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <StatusBadge value={order.payment_status} />
-              <p className="text-sm">
-                {money(order.total_paise)} · PayU test preview
-              </p>
-              <p className="text-xs break-all text-muted-foreground">
-                {String(payment?.transaction_id || "No transaction reference")}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Shipment</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {shipment ? (
-                <>
-                  <p>{String(shipment.courier)}</p>
-                  <p className="break-all text-muted-foreground">
-                    {String(shipment.tracking_number)}
-                  </p>
-                  <StatusBadge value={shipment.status} />
-                </>
-              ) : (
-                <p className="text-muted-foreground">No shipment assigned.</p>
-              )}
-              <Button
-                nativeButton={false}
-                role="link"
-                variant="link"
-                render={<Link to="/shipments" />}
-              >
-                Manage shipments
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </>
-  )
+  const [error, setError] = useState("")
+  const [working, setWorking] = useState(false)
+  if (loadError) return <p role="alert">{loadError} <Button variant="link" onClick={() => void reload()}>Retry</Button></p>
+  if (!order) return <p role="status">Loading order…</p>
+  const items = (order.items || []) as Row[]
+  const events = (order.events || []) as Row[]
+  const index = steps.indexOf(String(order.status))
+  const impact = target === "confirmed" ? "Confirming deducts each item from stock once." : target === "cancelled" && ["confirmed", "packed"].includes(String(order.status)) ? "Cancellation restores each reserved item to stock once." : target === "cancelled" ? "This pending order has not reserved stock." : "Stock quantities will not change."
+  async function transition() {
+    setWorking(true); setError("")
+    try {
+      await request(`${API_URL}/orders/${id}/transition`, { method: "POST", body: JSON.stringify({ status: target }) })
+      setTarget("")
+      await invalidate({ invalidates: ["all"] })
+      await reload()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to update order") }
+    finally { setWorking(false) }
+  }
+  return <>
+    <Button nativeButton={false} role="link" variant="ghost" render={<Link to="/orders" />}><ArrowLeft />Back to orders</Button>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">{String(order.number)}</h1><p className="text-sm text-muted-foreground">Placed {dateLabel(order.created_at)} · {String(order.customer)}</p></div><StatusBadge value={order.status} /></div>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <div className="grid gap-4 lg:grid-cols-3"><div className="space-y-4 lg:col-span-2">
+      <Card><CardHeader><CardTitle>Fulfillment progress</CardTitle><CardDescription>Only the next allowed transition can be applied. Cancellation closes after shipping.</CardDescription></CardHeader><CardContent className="space-y-5">
+        <ol className="grid grid-cols-5 gap-2 text-xs sm:text-sm">{steps.map((step, i) => <li key={step} className={`rounded-md border p-2 text-center ${index >= i ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`} aria-current={order.status === step ? "step" : undefined}>{step}</li>)}</ol>
+        {order.status === "cancelled" && <p className="text-sm text-destructive">This order was cancelled before shipping.</p>}
+        {!!next[String(order.status)]?.length && <div className="flex flex-wrap gap-2">{next[String(order.status)].map((step) => <Button key={step} variant={step === "cancelled" ? "outline" : "default"} onClick={() => setTarget(step)}>{step === "cancelled" ? "Cancel order" : `Mark ${step}`}</Button>)}</div>}
+        <div><h3 className="mb-2 font-medium">Status history</h3><ol className="space-y-3 border-l pl-4 text-sm">{events.map((event, i) => <li key={i}><span className="font-medium capitalize">{String(event.to_status)}</span><span className="text-muted-foreground"> · {dateLabel(event.created_at)}</span>{Boolean(event.note) && <p>{String(event.note)}</p>}</li>)}</ol></div>
+      </CardContent></Card>
+      <Card><CardHeader><CardTitle>Items and stock impact</CardTitle><CardDescription>Prices and SKUs captured when the order was placed.</CardDescription></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Qty</TableHead><TableHead>Unit price</TableHead><TableHead>Total</TableHead></TableRow></TableHeader><TableBody>{items.map((item) => <TableRow key={item.id}><TableCell><span className="font-medium">{String(item.name)}</span><span className="block text-xs text-muted-foreground">{String(item.sku)}</span></TableCell><TableCell>{String(item.quantity)}</TableCell><TableCell>{money(item.unit_price_paise)}</TableCell><TableCell>{money(item.line_total_paise)}</TableCell></TableRow>)}</TableBody></Table><div className="mt-4 flex justify-between border-t pt-4 font-medium"><span>Order total</span><span>{money(order.total_paise)}</span></div></CardContent></Card>
+    </div><div className="space-y-4"><Card><CardHeader><CardTitle>Customer and delivery</CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p className="font-medium">{String(order.customer)}</p><p>{String(order.email)}</p><p>{String(order.phone)}</p><p>{Object.values((order.address || {}) as Record<string, string>).join(", ")}</p></CardContent></Card><Card><CardHeader><CardTitle>Payment</CardTitle></CardHeader><CardContent className="space-y-2"><StatusBadge value={order.payment_status} /><p className="text-sm">{money(order.total_paise)} · PayU test</p><Button nativeButton={false} role="link" variant="link" render={<Link to="/payments" />}>View payment records</Button></CardContent></Card><Card><CardHeader><CardTitle>Shipment</CardTitle></CardHeader><CardContent><Button nativeButton={false} role="link" variant="outline" render={<Link to="/shipments" />}>Manage courier and tracking</Button></CardContent></Card></div></div>
+    <Dialog open={!!target} onOpenChange={(open) => { if (!open) setTarget("") }}><DialogContent><DialogHeader><DialogTitle>{target === "cancelled" ? "Cancel order" : `Mark order ${target}`}</DialogTitle><DialogDescription>Review the effect before applying this change to {String(order.number)}.</DialogDescription></DialogHeader><p className="text-sm">{impact}</p><ul className="space-y-1 text-sm text-muted-foreground">{items.map((item) => <li key={item.id}>{String(item.quantity)} × {String(item.name)}</li>)}</ul><DialogFooter><Button variant="outline" onClick={() => setTarget("")}>Back</Button><Button disabled={working} onClick={() => void transition()}>{working ? "Applying…" : "Confirm change"}</Button></DialogFooter></DialogContent></Dialog>
+  </>
 }
